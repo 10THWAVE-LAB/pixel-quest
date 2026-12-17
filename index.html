@@ -28,7 +28,7 @@ canvas#game{width:100%;height:100%;display:block;image-rendering:pixelated;backg
 .tbtn:active{background:#d8b45a;color:#000}#atk{background:#a41623cc;font-size:20px}
 @media(min-width:900px) and (pointer:fine){#joy,#btns{display:none}}
 /* panels */
-.panel{position:absolute;inset:0;background:#050914d9;display:none;align-items:center;justify-content:center;z-index:20;padding:14px}
+.panel{position:fixed;inset:0;background:#050914d9;display:none;align-items:center;justify-content:center;z-index:20;padding:14px}
 .card{background:linear-gradient(#1b2b4d,#0e1830);border:3px solid #d8b45a;border-radius:16px;max-width:680px;width:100%;max-height:94%;overflow:auto;padding:18px;box-shadow:0 18px 60px #000}
 .card h1{margin:0 0 4px;font-size:30px;color:#ffd83d;text-shadow:3px 3px 0 #7a2b00;letter-spacing:1px}
 .card h2{margin:0 0 12px;color:#ffd83d}.sub{color:#cfe0ff;font-size:13px;line-height:1.5}
@@ -36,6 +36,9 @@ input,select{width:100%;padding:11px;border-radius:9px;border:2px solid #d8b45a;
 .classes{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:8px 0}
 .cls{border:2px solid #557;border-radius:11px;padding:9px 3px;text-align:center;cursor:pointer;background:#101d38;font-size:12px}
 .cls.sel{border-color:#ffd83d;background:#3a2c08}.cls div{font-size:25px}
+.cls .spr{width:64px;height:64px;margin:0 auto;background-repeat:no-repeat;image-rendering:pixelated;animation:pqwalk .66s steps(6) infinite}
+@keyframes pqwalk{from{background-position:0 -64px}to{background-position:-384px -64px}}
+@keyframes pqwalksm{from{background-position:0 -48px}to{background-position:-288px -48px}}
 .bigbtn{width:100%;padding:13px;border:0;border-radius:11px;background:linear-gradient(#ffe27a,#e59b00);font-weight:bold;font-size:17px;cursor:pointer;color:#321d00}
 .ghost{background:#24365e;color:#fff;border:2px solid #d8b45a}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:9px}
@@ -45,7 +48,7 @@ input,select{width:100%;padding:11px;border-radius:9px;border:2px solid #d8b45a;
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.tabs button{background:#24365e;color:#fff;border:1px solid #d8b45a;border-radius:16px;padding:6px 12px;cursor:pointer}.tabs button.sel{background:#ffd83d;color:#000;font-weight:bold}
 .note{background:#3a2c08;border:1px solid #ffd83d;border-radius:10px;padding:9px;font-size:12px;line-height:1.5;margin:10px 0}
 @media(max-width:1100px){#region{top:54px}}
-@media(max-width:640px){#profile{min-width:158px;padding:5px 7px}#profile b{font-size:12px}#quest{display:none}#minimap{width:82px;height:62px;top:52px}.pill{font-size:12px;padding:5px 8px}.iconbtn{padding:5px 7px}#region{font-size:11px;top:52px}.classes{grid-template-columns:repeat(5,1fr)}.cls{font-size:10px}.card h1{font-size:23px}}
+@media(max-width:640px){.cls .spr{width:48px;height:48px;background-size:288px 336px;animation:pqwalksm .66s steps(6) infinite}#profile{min-width:158px;padding:5px 7px}#profile b{font-size:12px}#quest{display:none}#minimap{width:82px;height:62px;top:52px}.pill{font-size:12px;padding:5px 8px}.iconbtn{padding:5px 7px}#region{font-size:11px;top:52px}.classes{grid-template-columns:repeat(5,1fr)}.cls{font-size:10px}.card h1{font-size:23px}}
 </style></head><body><div id="wrap"><div id="stage">
 <canvas id="game" width="960" height="540"></canvas>
 <div class="hud" id="profile"><b id="pname">Hero · Lv.1</b><div class="bar" id="hp"><i></i><span></span></div><div class="bar" id="mp"><i></i><span></span></div><div class="bar" id="xp"><i></i></div></div>
@@ -87,19 +90,31 @@ const cv=document.getElementById('game'),ctx=cv.getContext('2d');ctx.imageSmooth
 const T=32,MW=90,MH=64;let seed=7;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648};
 const CLASSES={Warrior:{ic:'⚔️',hp:320,mp:90,atk:24,def:8,color:'#c0392b',skill:'Blade Spin'},Mage:{ic:'🔮',hp:210,mp:190,atk:30,def:3,color:'#6c3483',skill:'Star Nova'},Archer:{ic:'🏹',hp:250,mp:120,atk:27,def:5,color:'#1e8449',skill:'Arrow Rain'},Assassin:{ic:'🗡️',hp:240,mp:110,atk:33,def:4,color:'#2e4053',skill:'Shadow Slash'},Paladin:{ic:'🛡️',hp:360,mp:130,atk:21,def:12,color:'#b7950b',skill:'Holy Light'}};
 let selClass='Warrior';
+// --- animation-pack sprite sheets (64x64 frames, 6 per row) ---
+// heroes: row0 idle 1 walk_down 2 walk_side 3 slash 4 skill 5 hurt 6 death
+// monsters: row0 idle 1 move 2 attack 3 hurt 4 death
+const SPRITES={};['warrior','mage','archer','assassin','paladin','slime','goblin','wolf','skeleton','bat','demon_lord'].forEach(n=>{const im=new Image();im.src='assets/sprites/'+n+'_sheet.png';SPRITES[n]=im});
+const MON_SPRITE={slime:'slime',goblin:'goblin',wolf:'wolf',bat:'bat',skeleton:'skeleton',boss:'demon_lord'}; // golem has no sheet -> emoji fallback
+function drawSprite(name,row,fr,x,y,size,flip,alpha){const im=SPRITES[name];if(!im||!im.complete||!im.naturalWidth)return false;
+ctx.save();if(alpha!==undefined)ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=false;
+const dx=Math.round(x-size/2-cam.x),dy=Math.round(y-size+16-cam.y);
+if(flip){ctx.translate(dx+size,dy);ctx.scale(-1,1);ctx.drawImage(im,fr*64,row*64,64,64,0,0,size,size)}
+else ctx.drawImage(im,fr*64,row*64,64,64,dx,dy,size,size);
+ctx.restore();return true}
+const animFrame=(fps,off=0)=>Math.floor(frame*fps/60+off)%6;
 const ITEMS={potion:{ic:'🧪',name:'HP Potion',desc:'Heal 120 HP',price:40},mpotion:{ic:'🔵',name:'MP Potion',desc:'Restore 60 MP',price:35},sword:{ic:'🗡️',name:'Iron Sword',desc:'ATK +15',price:300,equip:'weapon',atk:15},blade:{ic:'⚔️',name:'Knight Blade',desc:'ATK +32',price:900,equip:'weapon',atk:32},armor:{ic:'🥋',name:'Leather Armor',desc:'DEF +6',price:260,equip:'armor',def:6},plate:{ic:'🛡️',name:'Steel Plate',desc:'DEF +14',price:850,equip:'armor',def:14},herb:{ic:'🌿',name:'Healing Herb',desc:'Quest / sell 15g',price:15},crystal:{ic:'💎',name:'Crystal Shard',desc:'Rare. Sell 120g',price:120},relic:{ic:'🏺',name:'Ancient Relic',desc:'Legendary quest item',price:0},gem:{ic:'💠',name:'Gem',desc:'Shiny!',price:200}};
 let P=null,map='world',cam={x:0,y:0},keys={},joy={x:0,y:0},monsters=[],npcs=[],floats=[],parts=[],trees=[],houses=[],started=false,sound=true,frame=0,invTab='All';
 const $=id=>document.getElementById(id);
-function newPlayer(name,cls){const c=CLASSES[cls];return{name,cls,x:18*T,y:34*T,dir:1,hp:c.hp,maxhp:c.hp,mp:c.mp,maxmp:c.mp,lv:1,xp:0,gold:250,gems:20,atk:c.atk,def:c.def,inv:{potion:5,mpotion:2},equip:{weapon:null,armor:null},quests:{main:0,slime:0,herb:0,daily:0},kills:0,bossKills:0,atkCd:0,skillCd:0,dodgeCd:0,hurt:0,walk:0}}
+function newPlayer(name,cls){const c=CLASSES[cls];return{name,cls,x:18*T,y:34*T,dir:1,hp:c.hp,maxhp:c.hp,mp:c.mp,maxmp:c.mp,lv:1,xp:0,gold:250,gems:20,atk:c.atk,def:c.def,inv:{potion:5,mpotion:2},equip:{weapon:null,armor:null},quests:{main:0,slime:0,herb:0,daily:0},kills:0,bossKills:0,atkCd:0,skillCd:0,dodgeCd:0,hurt:0,walk:0,moving:false,faceY:1,slashT:0,skillT:0,deadT:0}}
 // world gen
 const solid=new Set(),water=new Set();
 function key(x,y){return x+','+y}
 for(let i=0;i<420;i++){const x=2+Math.floor(rnd()*(MW-4)),y=2+Math.floor(rnd()*(MH-4));if(x>8&&x<30&&y>24&&y<46)continue;if(x>55&&y<18)continue;trees.push({x,y,s:.8+rnd()*.7});solid.add(key(x,y))}
 [[13,28],[20,27],[25,31],[14,39],[23,41],[17,44]].forEach(([x,y])=>{houses.push({x,y});for(let a=0;a<4;a++)for(let b=0;b<3;b++)solid.add(key(x+a,y+b))});
 for(let y=0;y<MH;y++){if(y>33&&y<37)continue;[44,45].forEach(x=>water.add(key(x,y)))}
-npcs=[{x:19*T,y:35*T,name:'Elder Mira',ic:'🧙‍♀️',role:'quest'},{x:24*T,y:36*T,name:'Merchant Toro',ic:'🧔',role:'shop'},{x:15*T,y:37*T,name:'Blacksmith Bram',ic:'⚒️',role:'smith'},{x:21*T,y:42*T,name:'Healer Lina',ic:'👩‍⚕️',role:'heal'}];
+npcs=[{x:19*T,y:35*T,name:'Elder Mira',ic:'🧙‍♀️',role:'quest',spr:'mage'},{x:24*T,y:36*T,name:'Merchant Toro',ic:'🧔',role:'shop',spr:'archer'},{x:15*T,y:37*T,name:'Blacksmith Bram',ic:'⚒️',role:'smith',spr:'warrior'},{x:21*T,y:42*T,name:'Healer Lina',ic:'👩‍⚕️',role:'heal',spr:'paladin'}];
 const MTYPES={slime:{ic:'🟢',hp:70,atk:8,xp:35,gold:18,sp:.55,col:'#2ecc71'},goblin:{ic:'👺',hp:110,atk:13,xp:55,gold:32,sp:.8,col:'#27ae60'},wolf:{ic:'🐺',hp:95,atk:15,xp:50,gold:10,sp:1.15,col:'#7f8c8d'},bat:{ic:'🦇',hp:60,atk:11,xp:45,gold:14,sp:1.25,col:'#8e44ad'},skeleton:{ic:'💀',hp:150,atk:18,xp:85,gold:55,sp:.7,col:'#ecf0f1'},golem:{ic:'🗿',hp:260,atk:24,xp:150,gold:110,sp:.45,col:'#95a5a6'},boss:{ic:'👹',hp:1400,atk:34,xp:1000,gold:2000,sp:.65,col:'#a93226'}};
-function spawn(){monsters=[];const add=(t,x,y)=>{const m=MTYPES[t];monsters.push({t,x:x*T,y:y*T,hp:m.hp,maxhp:m.hp,atk:m.atk,xp:m.xp,gold:m.gold,sp:m.sp,col:m.col,ic:m.ic,cd:0,hurt:0,ph:rnd()*6})};
+function spawn(){monsters=[];const add=(t,x,y)=>{const m=MTYPES[t];monsters.push({t,x:x*T,y:y*T,hp:m.hp,maxhp:m.hp,atk:m.atk,xp:m.xp,gold:m.gold,sp:m.sp,col:m.col,ic:m.ic,cd:0,hurt:0,ph:rnd()*6,moving:false,atkT:0,deadT:0,dir:1,rewarded:false})};
 for(let i=0;i<9;i++)add('slime',50+rnd()*16,26+rnd()*24);for(let i=0;i<6;i++)add('goblin',58+rnd()*18,18+rnd()*34);for(let i=0;i<5;i++)add('wolf',52+rnd()*24,44+rnd()*14);
 for(let i=0;i<6;i++)add('bat',14+rnd()*50,8+rnd()*20);for(let i=0;i<5;i++)add('skeleton',30+rnd()*42,10+rnd()*28);add('golem',58,20);add('boss',72,16)}
 spawn();
@@ -137,18 +152,37 @@ px(x-11,y-22+b,22,22,col);px(x-11,y-22+b,22,5,'#0003'); // body
 px(x-9,y-40+b,18,18,'#f2c79b');px(x-10,y-43+b,20,9,'#4a2c14');px(x-10,y-36+b,4,12,'#4a2c14'); // head/hair
 px(x+(dir>0?3:-7),y-31+b,3,4,'#111');px(x+(dir>0?-6:4),y-31+b,3,4,'#111');
 if(ic){ctx.font='17px serif';ctx.textAlign='center';ctx.fillText(ic,x-cam.x,y-48+b-cam.y)}}
-function drawPlayer(){const c=CLASSES[P.cls];if(P.hurt>0&&frame%6<3)return;
-px(P.x-14,P.y-18,10,34,'#922b21'); // cape
-drawChar(P.x,P.y,c.color,P.dir,P.walk,null);
-// sword swing
-const sw=P.atkCd>14;ctx.save();ctx.translate(P.x-cam.x,P.y-16-cam.y);ctx.rotate(P.dir*(sw?-1.9:.5));ctx.fillStyle='#d6dbdf';ctx.fillRect(10,-2,26,5);ctx.fillStyle='#b7950b';ctx.fillRect(6,-4,5,9);ctx.restore();
-ctx.font='bold 11px Verdana';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.strokeStyle='#000';ctx.lineWidth=3;ctx.strokeText(P.name+' Lv.'+P.lv,P.x-cam.x,P.y-52-cam.y);ctx.fillText(P.name+' Lv.'+P.lv,P.x-cam.x,P.y-52-cam.y)}
-function drawMonster(m){const x=m.x,y=m.y+Math.sin(frame/9+m.ph)*2,big=m.t==='boss'?2.1:m.t==='golem'?1.5:1;
+function drawPlayer(){const c=CLASSES[P.cls];
+let row=0,fr=animFrame(6),flip=false;
+if(P.deadT>0){row=6;fr=Math.min(5,Math.floor((70-P.deadT)/11))}
+else if(P.hurt>6){row=5;fr=Math.min(5,Math.floor((14-P.hurt)/2.4))}
+else if(P.skillT>0){row=4;fr=Math.min(5,Math.floor((28-P.skillT)/4.7));flip=P.dir<0}
+else if(P.slashT>0){row=3;fr=Math.min(5,Math.floor((18-P.slashT)/3));flip=P.dir<0}
+else if(P.moving){if(Math.abs(P.faceY)>0.6&&Math.abs(P.faceX||0)<=0.6){row=1}else{row=2;flip=P.dir>0}fr=animFrame(9)}
+px(P.x-14,P.y+11,28,6,'#0005');
+if(!drawSprite(P.cls.toLowerCase(),row,fr,P.x,P.y,78,flip)){
+ if(P.hurt>0&&frame%6<3)return;
+ px(P.x-14,P.y-18,10,34,'#922b21');drawChar(P.x,P.y,c.color,P.dir,P.walk,null);
+ const sw=P.atkCd>14;ctx.save();ctx.translate(P.x-cam.x,P.y-16-cam.y);ctx.rotate(P.dir*(sw?-1.9:.5));ctx.fillStyle='#d6dbdf';ctx.fillRect(10,-2,26,5);ctx.fillStyle='#b7950b';ctx.fillRect(6,-4,5,9);ctx.restore()}
+ctx.font='bold 11px Verdana';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.strokeStyle='#000';ctx.lineWidth=3;ctx.strokeText(P.name+' Lv.'+P.lv,P.x-cam.x,P.y-72-cam.y);ctx.fillText(P.name+' Lv.'+P.lv,P.x-cam.x,P.y-72-cam.y)}
+function drawMonster(m){const big=m.t==='boss'?2.1:m.t==='golem'?1.5:1;
+const spr=MON_SPRITE[m.t];
+if(spr){
+ let row=0,fr=animFrame(6,m.ph),alpha=1;
+ if(m.hp<=0){row=4;fr=Math.min(5,Math.floor((55-Math.max(0,m.deadT))/9));alpha=Math.max(0,Math.min(1,m.deadT/22))}
+ else if(m.hurt>3){row=3;fr=Math.min(5,Math.floor((8-m.hurt)/1.4))}
+ else if(m.atkT>0){row=2;fr=Math.min(5,Math.floor((18-m.atkT)/3))}
+ else if(m.moving){row=1;fr=animFrame(9,m.ph)}
+ const size=m.t==='boss'?132:74;
+ px(m.x-size*.32,m.y+11,size*.64,6,'#0005');
+ if(drawSprite(spr,row,fr,m.x,m.y,size,m.dir<0&&(m.t==='wolf'||m.t==='bat'),alpha)){
+  if(m.hp>0&&m.hp<m.maxhp){px(m.x-20,m.y-size+6,40,6,'#000a');px(m.x-19,m.y-size+7,38*Math.max(0,m.hp/m.maxhp),4,'#e74c3c')}
+  if(m.t==='boss'&&m.hp>0){ctx.font='bold 13px Verdana';ctx.textAlign='center';ctx.fillStyle='#ff6b6b';ctx.strokeStyle='#000';ctx.lineWidth=3;ctx.strokeText('DEMON LORD',m.x-cam.x,m.y-122-cam.y);ctx.fillText('DEMON LORD',m.x-cam.x,m.y-122-cam.y)}
+  return}}
+const x=m.x,y=m.y+Math.sin(frame/9+m.ph)*2;
 px(x-14*big,y+12*big,28*big,6,'#0005');
-if(m.t==='slime'){ctx.fillStyle=m.hurt>0?'#fff':m.col;ctx.beginPath();ctx.ellipse(x-cam.x,y-cam.y,17,13+Math.sin(frame/6+m.ph)*2,0,0,7);ctx.fill();px(x-8,y-5,4,5,'#111');px(x+5,y-5,4,5,'#111')}
-else{ctx.font=(30*big)+'px serif';ctx.textAlign='center';if(m.hurt>0)ctx.globalAlpha=.55;ctx.fillText(m.ic,x-cam.x,y+10*big-cam.y);ctx.globalAlpha=1}
-if(m.hp<m.maxhp){px(x-20,y-30*big,40,6,'#000a');px(x-19,y-29*big,38*Math.max(0,m.hp/m.maxhp),4,'#e74c3c')}
-if(m.t==='boss'){ctx.font='bold 13px Verdana';ctx.textAlign='center';ctx.fillStyle='#ff6b6b';ctx.fillText('DEMON LORD',x-cam.x,y-72-cam.y)}}
+ctx.font=(30*big)+'px serif';ctx.textAlign='center';if(m.hurt>0)ctx.globalAlpha=.55;ctx.fillText(m.ic,x-cam.x,y+10*big-cam.y);ctx.globalAlpha=1;
+if(m.hp>0&&m.hp<m.maxhp){px(x-20,y-30*big,40,6,'#000a');px(x-19,y-29*big,38*Math.max(0,m.hp/m.maxhp),4,'#e74c3c')}}
 function draw(){ctx.clearRect(0,0,960,540);if(!P)return;
 cam.x=Math.max(0,Math.min(MW*T-960,P.x-480));cam.y=Math.max(0,Math.min(MH*T-540,P.y-270));
 const x0=Math.floor(cam.x/T),y0=Math.floor(cam.y/T);
@@ -159,10 +193,10 @@ const fx=19*T,fy=39*T;ctx.fillStyle='#5dade2';ctx.beginPath();ctx.ellipse(fx-cam
 houses.forEach(drawHouse);
 const cx=74*T,cy=12*T;px(cx-50,cy-70,110,90,'#616a6b');ctx.fillStyle='#111';ctx.beginPath();ctx.ellipse(cx-cam.x,cy-cam.y,34,44,0,0,7);ctx.fill();ctx.font='bold 13px Verdana';ctx.textAlign='center';ctx.fillStyle='#d2b4de';ctx.fillText('💎 CRYSTAL CAVE',cx-cam.x,cy-82-cam.y);
 trees.filter(t=>t.x*T>cam.x-60&&t.x*T<cam.x+1020&&t.y*T>cam.y-80&&t.y*T<cam.y+620).forEach(drawTree);
-npcs.forEach(n=>{drawChar(n.x,n.y,'#7d6608',1,0,n.ic);ctx.font='bold 11px Verdana';ctx.textAlign='center';ctx.fillStyle='#ffe27a';ctx.strokeStyle='#000';ctx.lineWidth=3;ctx.strokeText(n.name,n.x-cam.x,n.y-66-cam.y);ctx.fillText(n.name,n.x-cam.x,n.y-66-cam.y);if(dist(P,n)<58){ctx.fillStyle='#fff';ctx.fillText('[E] Talk',n.x-cam.x,n.y+34-cam.y)}});
+npcs.forEach((n,i)=>{px(n.x-14,n.y+11,28,6,'#0005');if(!drawSprite(n.spr,0,animFrame(6,i*1.7),n.x,n.y,72,false)){drawChar(n.x,n.y,'#7d6608',1,0,n.ic)}ctx.font='bold 11px Verdana';ctx.textAlign='center';ctx.fillStyle='#ffe27a';ctx.strokeStyle='#000';ctx.lineWidth=3;ctx.strokeText(n.name,n.x-cam.x,n.y-66-cam.y);ctx.fillText(n.name,n.x-cam.x,n.y-66-cam.y);if(dist(P,n)<58){ctx.fillStyle='#fff';ctx.fillText('[E] Talk',n.x-cam.x,n.y+34-cam.y)}});
 }else{px(70*T,10*T,120,60,'#3b2d5c');ctx.font='28px serif';ctx.textAlign='center';ctx.fillText('🏺',76*T-cam.x,12*T-cam.y);ctx.font='bold 13px Verdana';ctx.fillStyle='#ffd83d';ctx.fillText('ANCIENT RELIC ALTAR',76*T-cam.x,10*T-8-cam.y);
 ctx.fillStyle='#111';ctx.beginPath();ctx.ellipse(8*T-cam.x,54*T-cam.y,40,50,0,0,7);ctx.fill();ctx.fillStyle='#aed6f1';ctx.font='bold 13px Verdana';ctx.fillText('⬅ EXIT CAVE',8*T-cam.x,54*T-62-cam.y)}
-monsters.filter(m=>m.hp>0&&(map==='cave')===(m.t==='boss'||m.x>0)&&((map==='cave')===(m.cave===true))).forEach(drawMonster);
+monsters.filter(m=>(m.hp>0||m.deadT>0)&&((map==='cave')===(m.cave===true))).forEach(drawMonster);
 drawPlayer();
 parts.forEach(p=>px(p.x,p.y,p.s,p.s,p.col));
 ctx.font='bold 16px Verdana';ctx.textAlign='center';floats.forEach(f=>{ctx.strokeStyle='#000';ctx.lineWidth=4;ctx.strokeText(f.s,f.x-cam.x,f.y-cam.y);ctx.fillStyle=f.col;ctx.fillText(f.s,f.x-cam.x,f.y-cam.y)});
@@ -173,14 +207,14 @@ drawMinimap()}
 function drawMinimap(){const m=$('minimap').getContext('2d');m.fillStyle=map==='cave'?'#241b3a':'#3d7a33';m.fillRect(0,0,118,88);m.fillStyle='#2471a3';m.fillRect(57,0,4,88);m.fillStyle='#e8d8b0';m.fillRect(12,38,26,18);m.fillStyle='#a569bd';m.fillRect(94,12,9,9);m.fillStyle='#ffd83d';m.beginPath();m.arc(P.x/(MW*T)*118,P.y/(MH*T)*88,4,0,7);m.fill();m.strokeStyle='#000';m.stroke()}
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 // ---------- gameplay ----------
-function attack(){if(!P||P.atkCd>0)return;P.atkCd=22;beep(520,.07);let hit=false;
+function attack(){if(!P||P.atkCd>0||P.deadT>0)return;P.atkCd=22;P.slashT=18;beep(520,.07);let hit=false;
 monsters.forEach(m=>{if(m.hp>0&&((map==='cave')===(m.cave===true))&&dist(P,m)<78){hit=true;hurtMonster(m,P.atk+(P.equip.weapon?ITEMS[P.equip.weapon].atk:0)+Math.floor(rnd()*9))}});
 if(!hit&&map==='world'&&P.x>46*T&&rnd()<.3){addItem('herb');toast('🌿 Found Healing Herb');dmgText(P.x,P.y-50,'+Herb','#7ed37e')}}
-function skill(){if(!P||P.skillCd>0)return;if(P.mp<25){toast('Not enough MP!');return}P.mp-=25;P.skillCd=150;beep(990,.22,'triangle',.08);burst(P.x,P.y-16,CLASSES[P.cls].color==='#6c3483'?'#bb8fce':'#ffd83d',34);
+function skill(){if(!P||P.skillCd>0||P.deadT>0)return;if(P.mp<25){toast('Not enough MP!');return}P.mp-=25;P.skillCd=150;P.skillT=28;beep(990,.22,'triangle',.08);burst(P.x,P.y-16,CLASSES[P.cls].color==='#6c3483'?'#bb8fce':'#ffd83d',34);
 monsters.forEach(m=>{if(m.hp>0&&((map==='cave')===(m.cave===true))&&dist(P,m)<150)hurtMonster(m,Math.floor(P.atk*1.9))});
 if(P.cls==='Paladin'){P.hp=Math.min(P.maxhp,P.hp+70);dmgText(P.x,P.y-56,'+70','#7ed37e')}}
 function hurtMonster(m,d){const crit=rnd()<.15;if(crit)d=Math.floor(d*1.7);m.hp-=d;m.hurt=8;dmgText(m.x,m.y-34,(crit?'CRIT ':'')+d,crit?'#ffd83d':'#fff');burst(m.x,m.y,m.col,7);beep(crit?760:340,.06);
-if(m.hp<=0){P.kills++;P.gold+=m.gold;gainXP(m.xp);dmgText(m.x,m.y-58,`+${m.gold}g +${m.xp}XP`,'#ffd83d');burst(m.x,m.y,'#ffd83d',20);
+if(m.hp<=0&&!m.rewarded){m.rewarded=true;m.deadT=55;P.kills++;P.gold+=m.gold;gainXP(m.xp);dmgText(m.x,m.y-58,`+${m.gold}g +${m.xp}XP`,'#ffd83d');burst(m.x,m.y,'#ffd83d',20);
 if(m.t==='slime')P.quests.slime++;if(rnd()<.22)addItem('potion');if(rnd()<.16)addItem('crystal');if(rnd()<.1)addItem('gem');
 if(m.t==='boss'){P.bossKills++;addItem('relic');P.quests.main=2;P.gems+=50;toast('👑 DEMON LORD DEFEATED! Got Ancient Relic!');beep(660,.5,'triangle',.1)}
 if(m.t==='golem')toast('🗿 Forest Guardian defeated!');
@@ -202,18 +236,23 @@ if(n.role==='heal'){t='Rest here, hero. I will restore your HP and MP for free.'
 $('dtext').textContent=t;$('dactions').innerHTML=acts;show('dialog')}
 function finishMain(){P.quests.main=3;P.gold+=1500;P.gems+=50;delete P.inv.relic;gainXP(500);closePanels();toast('👑 MAIN QUEST COMPLETE! +1,500g');save();updateHUD()}
 function update(){if(!started||!P)return;frame++;
+P.slashT=P.slashT||0;P.skillT=P.skillT||0;P.deadT=P.deadT||0;
+monsters.forEach(m=>{if(m.deadT>0)m.deadT--;if(m.atkT>0)m.atkT--});
+if(P.deadT>0){P.deadT--;P.moving=false;
+ if(P.deadT===0){P.hp=P.maxhp;P.mp=P.maxmp;P.gold=Math.max(0,P.gold-100);map='world';P.x=18*T;P.y=34*T;toast('💀 You fainted! Woke in Elden Village (-100g)');save()}
+ floats=floats.filter(f=>{f.y-=.8;return--f.l>0});parts=parts.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.08;return--p.l>0});updateHUD();return}
 let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x,dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+joy.y;
-const len=Math.hypot(dx,dy);if(len>.15){dx/=Math.max(1,len);dy/=Math.max(1,len);const sp=(keys.shift&&P.dodgeCd<=0)?6.2:3.1;if(keys.shift&&P.dodgeCd<=0){P.dodgeCd=55;burst(P.x,P.y,'#aed6f1',8)}
+const len=Math.hypot(dx,dy);P.moving=len>.15;if(P.moving){P.faceX=dx/Math.max(1,len);P.faceY=dy/Math.max(1,len)}if(len>.15){dx/=Math.max(1,len);dy/=Math.max(1,len);const sp=(keys.shift&&P.dodgeCd<=0)?6.2:3.1;if(keys.shift&&P.dodgeCd<=0){P.dodgeCd=55;burst(P.x,P.y,'#aed6f1',8)}
 const nx=P.x+dx*sp,ny=P.y+dy*sp;if(!blocked(nx,P.y+12))P.x=nx;if(!blocked(P.x,ny+12))P.y=ny;if(dx)P.dir=dx>0?1:-1;P.walk+=.28;
 if(map==='cave'&&dist(P,{x:8*T,y:54*T})<55){map='world';P.x=74*T;P.y=16*T;toast('🌲 Greenwood Forest')}}
-['atkCd','skillCd','dodgeCd','hurt'].forEach(k=>{if(P[k]>0)P[k]--});
+['atkCd','skillCd','dodgeCd','hurt','slashT','skillT'].forEach(k=>{if(P[k]>0)P[k]--});
 P.mp=Math.min(P.maxmp,P.mp+.035);if(frame%180===0)P.hp=Math.min(P.maxhp,P.hp+1);
 monsters.forEach(m=>{if(m.hp<=0||((map==='cave')!==(m.cave===true)))return;if(m.hurt>0)m.hurt--;if(m.cd>0)m.cd--;
-const d=dist(P,m),aggro=m.t==='boss'?430:230;
-if(d<aggro&&d>42){const a=Math.atan2(P.y-m.y,P.x-m.x);m.x+=Math.cos(a)*m.sp;m.y+=Math.sin(a)*m.sp}
-else if(d>=aggro){m.x+=Math.sin(frame/70+m.ph)*.35;m.y+=Math.cos(frame/83+m.ph)*.35}
-if(d<46&&m.cd<=0){m.cd=m.t==='boss'?55:75;const dmg=Math.max(1,m.atk-(P.def+(P.equip.armor?ITEMS[P.equip.armor].def:0))+Math.floor(rnd()*6));P.hp-=dmg;P.hurt=14;dmgText(P.x,P.y-54,'-'+dmg,'#ff6b6b');beep(160,.12,'sawtooth',.06);
-if(P.hp<=0){P.hp=P.maxhp;P.mp=P.maxmp;P.gold=Math.max(0,P.gold-100);map='world';P.x=18*T;P.y=34*T;toast('💀 You fainted! Woke in Elden Village (-100g)');save()}}});
+const d=dist(P,m),aggro=m.t==='boss'?430:230;m.moving=false;
+if(d<aggro&&d>42){const a=Math.atan2(P.y-m.y,P.x-m.x);m.x+=Math.cos(a)*m.sp;m.y+=Math.sin(a)*m.sp;m.moving=true;m.dir=P.x>=m.x?1:-1}
+else if(d>=aggro){const wx=Math.sin(frame/70+m.ph)*.35;m.x+=wx;m.y+=Math.cos(frame/83+m.ph)*.35;m.moving=Math.abs(wx)>.12;m.dir=wx>=0?1:-1}
+if(d<46&&m.cd<=0){m.cd=m.t==='boss'?55:75;m.atkT=18;m.dir=P.x>=m.x?1:-1;const dmg=Math.max(1,m.atk-(P.def+(P.equip.armor?ITEMS[P.equip.armor].def:0))+Math.floor(rnd()*6));P.hp-=dmg;P.hurt=14;dmgText(P.x,P.y-54,'-'+dmg,'#ff6b6b');beep(160,.12,'sawtooth',.06);
+if(P.hp<=0&&P.deadT<=0){P.hp=0;P.deadT=70;beep(110,.6,'sawtooth',.08);burst(P.x,P.y-10,'#e74c3c',24)}}});
 floats=floats.filter(f=>{f.y-=.8;return--f.l>0});parts=parts.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.08;return--p.l>0});
 if(frame%600===0)save();updateHUD()}
 function loop(){update();draw();requestAnimationFrame(loop)}
@@ -256,10 +295,10 @@ function renderMap(){const c=$('bigmap').getContext('2d');c.fillStyle='#3d7a33';
 c.font='bold 17px Verdana';c.fillStyle='#123';c.fillText('🏰 Elden Village',78,205);c.fillText('🌲 Greenwood Forest',360,205);c.fillStyle='#5b2c6f';c.fillText('💎 Crystal Cave',455,105);c.fillStyle='#2471a3';c.fillText('❄️ Snowfall Peaks',220,42);c.fillStyle='#7e5109';c.fillText('🏛️ Ancient Ruins',455,325);
 c.fillStyle='#ffd83d';c.beginPath();c.arc(P.x/(MW*T)*620,P.y/(MH*T)*360,8,0,7);c.fill();c.strokeStyle='#000';c.stroke();c.fillStyle='#000';c.font='bold 12px Verdana';c.fillText('YOU',P.x/(MW*T)*620-12,P.y/(MH*T)*360-13)}
 // ---------- start / input ----------
-$('classes').innerHTML=Object.keys(CLASSES).map(k=>`<div class="cls ${k===selClass?'sel':''}" data-cls="${k}"><div>${CLASSES[k].ic}</div>${k}<br><small>${CLASSES[k].skill}</small></div>`).join('');
+$('classes').innerHTML=Object.keys(CLASSES).map(k=>`<div class="cls ${k===selClass?'sel':''}" data-cls="${k}"><div class="spr" style="background-image:url(assets/sprites/${k.toLowerCase()}_sheet.png)"></div>${k}<br><small>${CLASSES[k].skill}</small></div>`).join('');
 document.querySelectorAll('.cls').forEach(el=>el.onclick=()=>{selClass=el.dataset.cls;document.querySelectorAll('.cls').forEach(e=>e.classList.toggle('sel',e.dataset.cls===selClass))});
 function startGame(){P=newPlayer(($('name').value||'Hero').trim(),selClass);map='world';spawn();monsters.forEach(m=>{if(['bat','skeleton','boss'].includes(m.t))m.cave=true});started=true;closePanels();toast('🏰 Welcome to Elden Village! Talk to Elder Mira (E)');save();updateHUD()}
-function continueGame(){try{const s=JSON.parse(localStorage.getItem('pixelquest'));if(s&&s.P){P=s.P;map=s.map||'world';started=true;closePanels();toast('💾 Welcome back, '+P.name+'!');updateHUD();return}}catch(e){}toast('No save yet — start a new adventure!')}
+function continueGame(){try{const s=JSON.parse(localStorage.getItem('pixelquest'));if(s&&s.P){P=Object.assign(newPlayer(s.P.name||'Hero',CLASSES[s.P.cls]?s.P.cls:'Warrior'),s.P);P.deadT=0;P.slashT=0;P.skillT=0;if(P.hp<=0)P.hp=P.maxhp;map=s.map||'world';started=true;closePanels();toast('💾 Welcome back, '+P.name+'!');updateHUD();return}}catch(e){}toast('No save yet — start a new adventure!')}
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;if([' ','arrowup','arrowdown'].includes(k))e.preventDefault();
 if(!started)return;if(k===' ')attack();if(k==='f')skill();if(k==='q')potion();if(k==='e')interact();if(k==='i')openPanel('inv');if(k==='m')openPanel('map');if(k==='j')openPanel('quests');if(k==='escape')closePanels()});
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
