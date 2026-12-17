@@ -93,8 +93,8 @@ let selClass='Warrior';
 // --- animation-pack sprite sheets (64x64 frames, 6 per row) ---
 // heroes: row0 idle 1 walk_down 2 walk_side 3 slash 4 skill 5 hurt 6 death
 // monsters: row0 idle 1 move 2 attack 3 hurt 4 death
-const SPRITES={};['warrior','mage','archer','assassin','paladin','slime','goblin','wolf','skeleton','bat','demon_lord'].forEach(n=>{const im=new Image();im.src='assets/sprites/'+n+'_sheet.png';SPRITES[n]=im});
-const MON_SPRITE={slime:'slime',goblin:'goblin',wolf:'wolf',bat:'bat',skeleton:'skeleton',boss:'demon_lord'}; // golem has no sheet -> emoji fallback
+const SPRITES={};['warrior','mage','archer','assassin','paladin','slime','goblin','wolf','skeleton','bat','golem','demon_lord'].forEach(n=>{const im=new Image();im.src='assets/sprites/'+n+'_sheet.png';SPRITES[n]=im});
+const MON_SPRITE={slime:'slime',goblin:'goblin',wolf:'wolf',bat:'bat',skeleton:'skeleton',golem:'golem',boss:'demon_lord'};
 function drawSprite(name,row,fr,x,y,size,flip,alpha){const im=SPRITES[name];if(!im||!im.complete||!im.naturalWidth)return false;
 ctx.save();if(alpha!==undefined)ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=false;
 const dx=Math.round(x-size/2-cam.x),dy=Math.round(y-size+16-cam.y);
@@ -173,11 +173,11 @@ if(spr){
  else if(m.hurt>3){row=3;fr=Math.min(5,Math.floor((8-m.hurt)/1.4))}
  else if(m.atkT>0){row=2;fr=Math.min(5,Math.floor((18-m.atkT)/3))}
  else if(m.moving){row=1;fr=animFrame(9,m.ph)}
- const size=m.t==='boss'?132:74;
+ const size=m.t==='boss'?132:m.t==='golem'?104:74;
  px(m.x-size*.32,m.y+11,size*.64,6,'#0005');
  if(drawSprite(spr,row,fr,m.x,m.y,size,m.dir<0&&(m.t==='wolf'||m.t==='bat'),alpha)){
   if(m.hp>0&&m.hp<m.maxhp){px(m.x-20,m.y-size+6,40,6,'#000a');px(m.x-19,m.y-size+7,38*Math.max(0,m.hp/m.maxhp),4,'#e74c3c')}
-  if(m.t==='boss'&&m.hp>0){ctx.font='bold 13px Verdana';ctx.textAlign='center';ctx.fillStyle='#ff6b6b';ctx.strokeStyle='#000';ctx.lineWidth=3;ctx.strokeText('DEMON LORD',m.x-cam.x,m.y-122-cam.y);ctx.fillText('DEMON LORD',m.x-cam.x,m.y-122-cam.y)}
+  if((m.t==='boss'||m.t==='golem')&&m.hp>0){const label=m.t==='boss'?'DEMON LORD':'FOREST GUARDIAN';ctx.font='bold 13px Verdana';ctx.textAlign='center';ctx.fillStyle=m.t==='boss'?'#ff6b6b':'#9dff57';ctx.strokeStyle='#000';ctx.lineWidth=3;ctx.strokeText(label,m.x-cam.x,m.y-size-8-cam.y);ctx.fillText(label,m.x-cam.x,m.y-size-8-cam.y)}
   return}}
 const x=m.x,y=m.y+Math.sin(frame/9+m.ph)*2;
 px(x-14*big,y+12*big,28*big,6,'#0005');
